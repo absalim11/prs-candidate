@@ -1,0 +1,294 @@
+{
+	"info": {
+		"_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		"name": "PRS Replacement - Candidate",
+		"description": "API collection untuk PRS (Personnel Routing and Scheduling) Replacement System\n\n**Hanya endpoint yang benar-benar diimplementasi**\n\nFitur:\n- Simulasi multi-periode (10 hari)\n- Case management dengan background tasks\n- Output format legacy-compatible\n- Metrik lengkap (avg completion time, risk, fairness)\n\nBase URL: http://localhost:8000\nDocumentation: http://localhost:8000/docs",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "12345678"
+	},
+	"item": [
+		{
+			"name": "System Status & Info",
+			"item": [
+				{
+					"name": "Get API Root",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/",
+							"host": ["{{base_url}}"],
+							"path": [""]
+						},
+						"description": "API root endpoint dengan informasi dasar dan link navigasi."
+					},
+					"response": []
+				},
+				{
+					"name": "Get API Status",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has status field\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('status');",
+									"    pm.expect(jsonData.status).to.eql('running');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/status",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "status"]
+						},
+						"description": "Get system status dan capabilities termasuk GPU acceleration, OR-Tools availability, dan JAX compilation status."
+					},
+					"response": []
+				}
+			],
+			"description": "Basic system information dan status endpoints"
+		},
+		{
+			"name": "Case Management (Active)",
+			"item": [
+				{
+					"name": "Validate Specific Case",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has validation data\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('case_id');",
+									"    pm.expect(jsonData).to.have.property('valid');",
+									"    pm.expect(jsonData).to.have.property('issues');",
+									"    pm.expect(jsonData).to.have.property('summary');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/cases/validate/NTB_42",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "cases", "validate", "NTB_42"]
+						},
+						"description": "Validate case untuk cek:\n- File CSV lengkap\n- Format data valid\n- Konsistensi data\n\nContoh case IDs:\n- NTB_42\n- SAMPLE_NUSA_TENGGARA_BARAT_3\n- NG241222175324_NUSA_TENGGARA_BARAT_3"
+					},
+					"response": []
+				},
+				{
+					"name": "Optimize Single Case (Background)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 202 Accepted\", function () {",
+									"    pm.response.to.have.status(202);",
+									"});",
+									"",
+									"pm.test(\"Response has acceptance confirmation\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('status');",
+									"    pm.expect(jsonData.status).to.eql('accepted');",
+									"    pm.expect(jsonData).to.have.property('case_id');",
+									"    pm.expect(jsonData).to.have.property('estimated_completion_time_seconds');",
+									"});",
+									"",
+									"// Store case_id untuk request berikutnya",
+									"pm.environment.set('last_case_id', pm.response.json().case_id);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"case_id\": \"NTB_42\",\n    \"config_override\": null\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/cases/optimize",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "cases", "optimize"]
+						},
+						"description": "✅ **RECOMMENDED** - Endpoint utama untuk optimasi.\n\n**Fitur:**\n- Multi-periode simulation (10 hari)\n- Background processing (non-blocking)\n- Output per hari: `demand_status_solution0_day{0-9}.csv`\n- Metrik lengkap: avg_completion_time, transportation_risk, fairness\n- Time estimation berdasarkan ukuran problem\n\n**Response:**\n```json\n{\n    \"status\": \"accepted\",\n    \"case_id\": \"NTB_42\",\n    \"message\": \"Optimization started in background\",\n    \"estimated_completion_time_seconds\": 45.5\n}\n```\n\n**Output Location:**\n`./Outputs/results/{case_id}/`"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Case Results",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has results data\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('case_id');",
+									"    pm.expect(jsonData).to.have.property('results_found');",
+									"    pm.expect(jsonData).to.have.property('files');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/cases/results/NTB_42?result_format=json",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "cases", "results", "NTB_42"],
+							"query": [
+								{
+									"key": "result_format",
+									"value": "json",
+									"description": "Format: json, csv, txt (parameter ini ada tapi belum digunakan)"
+								}
+							]
+						},
+						"description": "Get list file hasil optimasi untuk case tertentu.\n\n**Response berisi:**\n- List semua file CSV output\n- File size\n- Timestamp modifikasi\n- Sorted by modification time (terbaru dulu)\n\n**File types:**\n- `demand_status_solution0_day{0-9}.csv`\n- `personnel_status_solution0_day{0-9}.csv`\n- `routes_and_schedules_solution0_day{0-9}_personnel{0-N}.csv`\n- `overall_solution_info.csv`\n- `solution_info_per_day_solution0.csv`\n- `prs_info.json`\n- `value_paths_0.csv`"
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Case Results",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response confirms deletion\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('status');",
+									"    pm.expect(jsonData.status).to.eql('deleted');",
+									"    pm.expect(jsonData).to.have.property('deleted_files_count');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/cases/results/TEST_CASE_DELETE",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "cases", "results", "TEST_CASE_DELETE"]
+						},
+						"description": "⚠️ **WARNING: CANNOT BE UNDONE**\n\nHapus semua file hasil optimasi untuk case tertentu.\n\n**Response:**\n```json\n{\n    \"status\": \"deleted\",\n    \"case_id\": \"NTB_42\",\n    \"deleted_files_count\": 45,\n    \"deleted_files\": [...],\n    \"timestamp\": \"2025-10-09T...\"\n}\n```"
+					},
+					"response": []
+				}
+			],
+			"description": "✅ Case management endpoints - ACTIVE dan RECOMMENDED"
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Set default base URL if not configured",
+					"if (!pm.environment.get('base_url')) {",
+					"    pm.environment.set('base_url', 'http://localhost:8000');",
+					"}"
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Global test untuk response time",
+					"pm.test('Response time is reasonable', function () {",
+					"    pm.expect(pm.response.responseTime).to.be.below(60000);",
+					"});",
+					"",
+					"console.log('Response time: ' + pm.response.responseTime + 'ms');"
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8000",
+			"type": "string",
+			"description": "Base URL untuk PRS Hybrid API"
+		},
+		{
+			"key": "last_case_id",
+			"value": "",
+			"type": "string",
+			"description": "Last optimized case ID (auto-set by tests)"
+		}
+	]
+}
